@@ -48,9 +48,9 @@ As for NewtonDaB, with `NewtonDrift.f`, the symbol `NewtonDrift:fstltna` and thi
 
 `tests/run.ns`, `tests/sideways.ns`, `tests/idle.ns`, `tests/wake.ns`, `tests/gallery.ns` and `tests/soak.ns` run it on [newton-re](https://github.com/dparnell/newton-re): both savers in both directions, stopping by pen and by key, a saver that fails, one made for a newer NewtonDrift, removing a saver's package while it runs, and starting when idle, on batteries and plugged in.
 
-In Einstein, Starfield and Moonlight Mail fill the screen. **Start when idle** in 0.6.0 started by itself there, and the Newton went to sleep five minutes later. newton-re has a lock screen of its own that comes up as soon as sleep is asked for, so there the saver starts in front of it.
+In Einstein, all five savers have been run. **Start when idle** in 0.6.0 started by itself there, and the Newton went to sleep five minutes later. newton-re has a lock screen of its own that comes up as soon as sleep is asked for, so there the saver starts in front of it.
 
-**Not tested yet:** Night Clock, Life and Pendulum in Einstein, a real Newton, and building in NTK. Please look out for:
+**Not tested yet:** a real Newton, and building in NTK. Please look out for:
 
 - how fast Life with small cells is on a real 2100
 - how smooth Moonlight Mail is there, and whether the gray smears
