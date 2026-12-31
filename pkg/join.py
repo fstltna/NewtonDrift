@@ -9,7 +9,7 @@ def save(name, t):
     open(root + '/' + name + '.ns', 'w').write(t); open(root + '/' + name + '.f', 'w', newline='').write(t.replace('\n', '\r'))
 read = lambda f: open(root + '/' + f).read().rstrip('\n') + '\n\n'
 stars = read('savers/Starfield.ns').replace("DefConst('kSaver,", "DefConst('kDrStarfield,") + "DefConst('kDrBuiltIn, [kDrStarfield]);\n\n"
-save('NewtonDrift', read('src/views.ns') + stars + read('src/stage.ns') + read('src/base.ns'))
+save('NewtonDrift', read('src/views.ns') + stars + read('src/stage.ns') + read('src/base.ns') + read('src/watch.ns'))
 os.makedirs(root + '/modules', exist_ok=True)
 for f in sorted(glob.glob(root + '/savers/*.ns')):
     n = os.path.basename(f)[:-3]

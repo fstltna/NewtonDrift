@@ -1,0 +1,81 @@
+// As run.ns: tries Start when idle
+HostInclude("common.ns"); HostInclude("walkhelpers.ns"); HostInclude("apphelpers.ns");
+wtName := "idle"; sym := '|NewtonDrift:fstltna|;
+app := func() GetRoot().(sym);
+w := func() GetGlobals().('|NewtonDriftWatcher:fstltna|);
+later := func(ms, fn) AddDelayedCall(fn, nil, ms);
+on := func() if (call app with ()).gStage then true else nil;
+isUp := func() if (call app with ()).viewCObject then true else nil;
+say := func(what, ok) Print(what & ": " & if ok then "ok" else "FAILED");
+call walkSetup with ([2,0,45], func() begin
+ UnRegPowerOff('|QuickSheet:host|);
+ HostSetBattery({percent: 80, millivolts: 5600});
+ call say with ("watcher there, and off", call w with () and not (call w with ()).on);
+ SetUserConfig('sleepTime, 5); HostWakeAfter(2000);
+ call waitFor with ("off: sleeps as always", func() HostSleepCount() = 1, func() begin
+  call say with ("off: sleeps, no saver", HostSleepCount() = 1 and not call on with ());
+  SetUserConfig('sleepTime, 600);
+  call openFromExtras with ("NewtonDrift", sym, func() begin
+   local a := call app with ();
+   GetRoot().extrasDrawer:Close();
+   a:PickSaver(); RefreshViews(); ScreenSnapshot("/tmp/i5.pgm");
+   call later with (1500, func() begin
+   call tapAt with (90, 149);
+   call later with (1500, func() begin
+   call say with ("a saver picked from the list", a.gAt = 1);
+   call tapButtonText with (a, "Start when idle: Off");
+   call later with (800, func() begin
+    ScreenSnapshot("/tmp/i1.pgm");
+    a:Close(); (call w with ()).most := 45;
+    call later with (1000, func() begin
+     call say with ("on, window closed", (call w with ()).on and not call isUp with ());
+     SetUserConfig('sleepTime, 5);
+     call waitFor with ("saver by itself", on, func() begin
+      call say with ("starts instead of sleeping", call on with () and HostSleepCount() = 1);
+      call later with (3000, func() begin
+       ScreenSnapshot("/tmp/i2.pgm");
+       HostWakeAfter(2000);
+       call waitFor with ("sleep after the limit", func() HostSleepCount() = 2, func() begin
+        call later with (1500, func() begin
+         call say with ("then sleeps, saver and window gone", HostSleepCount() = 2 and not call on with () and not call isUp with ());
+         ScreenSnapshot("/tmp/i3.pgm");
+         call waitFor with ("saver again", on, func() begin
+          call later with (2000, func() begin
+           call tapAt with (100, 200);
+           call later with (1500, func() begin
+            call say with ("a tap ends it", not call on with () and not call isUp with () and HostSleepCount() = 2);
+            call waitFor with ("saver third time", on, func() begin
+             HostWakeAfter(2000); HostPowerSwitch();
+             call waitFor with ("switch", func() HostSleepCount() = 3, func() begin
+              call later with (1500, func() begin
+               call say with ("the switch still works", HostSleepCount() = 3 and not call on with ());
+               HostSetBattery({percent: 90, charge: 'charging});
+               (call w with ()).every := 3000; (call w with ()).looking := nil; (call w with ()):LookLater();
+               call waitFor with ("plugged in", on, func() begin
+                call say with ("plugged in: starts", call on with ());
+                call later with (50000, func() begin
+                 call say with ("plugged in: runs past the limit", call on with () and HostSleepCount() = 3);
+                 foreach p in GetPackages() do if StrPos(p.title, "NewtonDrift:", 0) then try SafeRemovePackage(p.id) onexception |evt.ex| do Print("remove threw");
+                 call later with (3000, func() begin
+                  call say with ("package gone: nothing left", not call w with () and not HasSlot(PowerOffRegistry, sym));
+                  ScreenSnapshot("/tmp/i4.pgm"); Print("ALLDONE"); HostQuit();
+                 end);
+                end);
+               end, 60);
+              end);
+             end, 30);
+            end, 60);
+           end);
+          end);
+         end, 60);
+        end);
+       end, 100);
+      end);
+     end, 60);
+    end);
+   end);
+   end);
+   end);
+  end);
+ end, 60);
+end);

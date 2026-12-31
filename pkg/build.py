@@ -51,6 +51,7 @@ def package(out, name, kind, dest, checks):
 
 # --- the application
 src = clean(open(root + '/NewtonDrift.ns').read())
+src, scripts = src[:src.index('InstallScript :=')], src[src.index('InstallScript :='):]
 names = re.findall(r"^DefConst\('(\w+)", src, re.M)
 # things NTK takes from its platform file that tntk doesn't
 src = src.replace('RelBounds(', ':DrRelBounds(')
@@ -61,11 +62,13 @@ def bits(im):
 out = "DefGlobalFn('DefConst, func(s, v) DefGlobalVar(s, v));\nDefGlobalFn('vfPen, func(n) n * 256);\nDefGlobalFn('vfRound, func(n) n * 16777216);\nDefConst('kAppSymbol, '|NewtonDrift:fstltna|);\n" + src
 # plain numbers go straight into the code, as NTK would do it
 for n, v in re.findall(r"^DefConst\('(\w+), (-?\d+)\);", out, re.M): out = re.sub(r"(?<!')\b%s\b" % n, v, out); names.remove(n)
-slots = [n for n in names if n != 'kDrBase' and not re.fullmatch(r'kDrPic\d+|kDrBtn\d+', n)] + ['kAppSymbol']
+slots = [n for n in names if n not in ('kDrBase', 'kDrWatcher') and not re.fullmatch(r'kDrPic\d+|kDrBtn\d+', n)] + ['kAppSymbol']
 out += '\nlocal form := Clone(kDrBase);\n' + ''.join('form.%s := %s;\n' % (n, n) for n in slots)
 out += 'form.DrRelBounds := func(l, t, w, h) {left: l, top: t, right: l + w, bottom: t + h};\n' + DETACH + 'Detach(form);\n'
 icon = Image.open(root + '/icon/NewtonDrift-icon.png')
-out += "{app: kAppSymbol, text: \"NewtonDrift\", theForm: form,\n icon: {bits: %s, mask: %s, bounds: {left: 0, top: 0, right: 32, bottom: 32}}}\n" % (
+out += 'local part := Clone({});\n' + scripts.replace('InstallScript :=', 'part.InstallScript :=').replace('RemoveScript :=', 'part.RemoveScript :=')
+out = re.sub(r"SetPartFrameSlot\('(\w+), (\w+)\)", r'part.\1 := \2', out) + 'Detach(part);\n'
+out += "{app: kAppSymbol, text: \"NewtonDrift\", theForm: form, watcher: part.watcher, InstallScript: part.InstallScript, RemoveScript: part.RemoveScript,\n icon: {bits: %s, mask: %s, bounds: {left: 0, top: 0, right: 32, bottom: 32}}}\n" % (
     bits(icon), bits(Image.new('1', (32, 32), 0)))
 package(out, 'NewtonDrift', 'form', 'NewtonDrift.pkg', ['pkgcheck.py'])
 

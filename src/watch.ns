@@ -1,0 +1,153 @@
+// ---------------------------------------------------------------------
+//  Start when idle.  This has to work with NewtonDrift closed, so it is a
+//  small frame of its own, the watcher, in the Newton's memory from when
+//  the package is installed (or the Newton restarted) until it goes away.
+//  It is a copy, with nothing in it that belongs to the package.
+//
+//  When it's switched off (the usual thing) it lets everything happen as
+//  if it weren't there.  When it's on:
+//  - The Newton asks before it goes to sleep for being idle.  The watcher
+//    says no, and starts the saver.  After 'most' seconds it says yes.
+//    The power switch is never refused.
+//  - Plugged in, the Newton may not ask, so the watcher also looks at the
+//    idle time itself, twice a minute.  There the saver runs on.
+//
+//  EventPause, a method of the root view, gives the idle time in seconds.
+//  It is undocumented; without it only the first way works.
+// ---------------------------------------------------------------------
+
+DefConst('kDrWatcher, {
+    on: nil,
+    most: 300,              // how long the saver holds off sleep, in seconds
+    every: 30000,           // how often to look, in milliseconds
+    since: nil,             // Ticks when it started a saver
+    here: true,
+    looking: nil,
+
+    Arrive: func()
+    begin
+        local w := self;
+        RegPowerOff('|NewtonDrift:fstltna|, func(what, why) w:Asked(what, why));
+        try self.on := GetAppPrefs('|NewtonDrift:fstltna|, Clone({saver: nil, choices: nil})).idle
+        onexception |evt.ex| do self.on := nil;
+        :LookLater();
+        nil;
+    end,
+
+    // The package is going: nothing of it may be left on the screen
+    Leave: func()
+    begin
+        local app := :App();
+        if app and app.views then
+            try
+            begin
+                app.gCloseToo := nil;
+                app.gTrouble := nil;
+                app:Close();
+            end
+            onexception |evt.ex| do nil;
+        self.here := nil;
+        self.on := nil;
+        UnRegPowerOff('|NewtonDrift:fstltna|);
+        nil;
+    end,
+
+    Switch: func(on)
+    begin
+        self.on := on;
+        :LookLater();
+        nil;
+    end,
+
+    App: func() GetRoot().('|NewtonDrift:fstltna|),
+
+    // the saver this started, if it still runs
+    Running: func()
+    begin
+        local app := :App();
+        return app and app.gStage and app.gByWatcher;
+    end,
+
+    // nil to 'okToPowerOff cancels the sleep
+    Asked: func(what, why)
+    begin
+        local app := :App();
+        if what = 'okToPowerOff then
+        begin
+            if not self.on or why <> 'idle then return true;
+            if app and app.gStage then
+                // one started by hand doesn't hold off sleep
+                return not (:Running() and self.since and Ticks() - self.since < self.most * 60);
+            if not :CanStart() then return true;
+            AddDeferredSend(self, 'StartSaver, []);
+            return nil;
+        end;
+        // going to sleep: wake up to what was there before the saver
+        if what = 'powerOff and app and app.gStage then
+            try app.gStage:Close() onexception |evt.ex| do nil;
+        nil;
+    end,
+
+    CanStart: func()
+    begin
+        local app := :App();
+        return self.here and app and not app.gStage;
+    end,
+
+    StartSaver: func()
+    begin
+        if not self.on or not :CanStart() then return nil;
+        self.since := Ticks();
+        :App():StartByWatcher();
+        nil;
+    end,
+
+    LookLater: func()
+    begin
+        local w := self;
+        if self.looking or not self.on then return nil;
+        self.looking := true;
+        AddDelayedCall(func() w:Look(), [], self.every);
+        nil;
+    end,
+
+    Look: func()
+    begin
+        local idle, limit;
+        self.looking := nil;
+        if not self.on or not self.here then return nil;
+        try
+        begin
+            limit := GetUserConfig('sleepTime);
+            if not limit then limit := 300;
+            // on batteries the Newton asks by itself, if it ever sleeps
+            if GetUserConfig('sleepTime) = nil
+               or (BatteryStatus(0).acPower = 'yes and not GetUserConfig('powerSleep)) then
+                if GetRoot().EventPause and GetRoot():EventPause(nil) >= limit then :StartSaver();
+        end
+        onexception |evt.ex| do nil;
+        :LookLater();
+        nil;
+    end
+});
+
+InstallScript := func(partFrame)
+begin
+    local all := GetGlobals();
+    local key := EnsureInternal('|NewtonDriftWatcher:fstltna|);
+    if all.(key) then all.(key):Leave();
+    all.(key) := TotalClone(partFrame.watcher);
+    all.(key):Arrive();
+end;
+
+RemoveScript := func(partFrame)
+begin
+    local all := GetGlobals();
+    if all.('|NewtonDriftWatcher:fstltna|) then
+    begin
+        all.('|NewtonDriftWatcher:fstltna|):Leave();
+        RemoveSlot(all, '|NewtonDriftWatcher:fstltna|);
+    end;
+end;
+
+SetPartFrameSlot('watcher, kDrWatcher);

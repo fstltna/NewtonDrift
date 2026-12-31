@@ -13,12 +13,15 @@ DefConst('kDrBase, {
     viewFlags: vApplication + vVisible + vClickable,
     viewFormat: vfFillWhite + vfFrameBlack + vfPen(2) + vfRound(4),
     viewJustify: vjParentCenterH + vjParentCenterV,
-    viewBounds: {left: 0, top: 0, right: 240, bottom: 260},
+    viewBounds: {left: 0, top: 0, right: 240, bottom: 280},
     ReorientToScreen: ROM_DefRotateFunc,
     aboutText: kDrAboutText,
     helpText: kDrHelpText,
+    views: nil,
+    gStage: nil,
+    gByWatcher: nil,
 
-    stepChildren: [kDrTitle, kDrNameButton, kDrAbout, kDrSettings,
+    stepChildren: [kDrTitle, kDrNameButton, kDrAbout, kDrSettings, kDrIdleButton,
                    kDrStartButton, kDrInfoButton, kDrCloseBox],
 
     viewSetupFormScript: func()
@@ -30,6 +33,9 @@ DefConst('kDrBase, {
         self.gTextSlip := nil;
         self.gChoices := Clone({});
         self.gWanted := nil;
+        self.gIdle := nil;
+        self.gByWatcher := nil;     // the watcher started the saver
+        self.gCloseToo := nil;      // and opened this window for it
         :LoadPrefs();
         :FindSavers();
     end,
@@ -134,8 +140,9 @@ DefConst('kDrBase, {
     begin
         local s, items := [];
         local b := self.views.name:GlobalBox();
+        local mine := :GlobalBox();         // DoPopup counts from this view
         foreach s in self.gSavers do AddArraySlot(items, Clone(s.name));
-        DoPopup(items, b.left, b.bottom, self);
+        DoPopup(items, b.left - mine.left, b.bottom - mine.top, self);
         nil;
     end,
 
@@ -186,6 +193,7 @@ DefConst('kDrBase, {
         begin
             local prefs := GetAppPrefs(kAppSymbol, Clone({saver: nil, choices: nil}));
             self.gWanted := prefs.saver;
+            self.gIdle := prefs.idle;
             if prefs.choices then self.gChoices := DeepClone(prefs.choices);
         end
         onexception |evt.ex| do nil;
@@ -198,10 +206,36 @@ DefConst('kDrBase, {
         begin
             local prefs := GetAppPrefs(kAppSymbol, Clone({saver: nil, choices: nil}));
             prefs.saver := self.gWanted;
+            prefs.idle := self.gIdle;
             prefs.choices := DeepClone(self.gChoices);
             EntryChangeXmit(prefs, nil);
         end
         onexception |evt.ex| do nil;
+        nil;
+    end,
+
+    // ---------------- start when idle (see watch.ns) ----------------
+
+    IdleText: func() "Start when idle: " & if self.gIdle then "On" else "Off",
+
+    SwitchIdle: func()
+    begin
+        local w := GetGlobals().('|NewtonDriftWatcher:fstltna|);
+        self.gIdle := not self.gIdle;
+        SetValue(self.views.idle, 'text, :IdleText());
+        :SavePrefs();
+        if w then w:Switch(self.gIdle);
+        nil;
+    end,
+
+    StartByWatcher: func()
+    begin
+        local closed := not self.views;
+        if closed then :Open();
+        if self.gStage or not self.views then return nil;
+        self.gCloseToo := closed;
+        self.gByWatcher := true;
+        :Start();
         nil;
     end,
 
@@ -223,7 +257,10 @@ DefConst('kDrBase, {
     Stopped: func()
     begin
         self.gStage := nil;
+        self.gByWatcher := nil;
         if self.gTrouble then AddDeferredSend(self, 'Trouble, []);
+        if self.gCloseToo then AddDeferredSend(self, 'Close, []);
+        self.gCloseToo := nil;
         nil;
     end,
 

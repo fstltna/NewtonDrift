@@ -1,5 +1,5 @@
 // =====================================================================
-//  NewtonDrift 0.5.0  -  a screen saver engine for Newton OS 2.1
+//  NewtonDrift 0.6.0  -  a screen saver engine for Newton OS 2.1
 //  (C) 2026 Marisa Giancarla, info@newtoncity.org, https://newtoncity.org
 //
 //  Made by pkg/join.py from src/ and savers/: change things there.
@@ -9,8 +9,8 @@
 DefConst('kDrRegistry, '|NewtonDriftSavers:fstltna|);
 DefConst('kDrApi, 1);           // see SAVERS.md
 
-DefConst('kDrAboutText, "NewtonDrift 0.5.0\nScreen savers for the Newton\n\n(C) 2026 Marisa Giancarla\ninfo@newtoncity.org\nhttps://newtoncity.org\n\nFree software: GNU GPL version 3");
-DefConst('kDrHelpText, "Tap the name of the saver to pick another. Tap the settings below it to change them.\n\nStart Now fills the screen. A tap or a key brings your Newton back.\n\nNewtonDrift doesn't keep the Newton awake: on batteries it goes to sleep when it always does. To let a saver run on, plug the Newton in and tick \"Don't sleep when plugged in\" under Sleep in Prefs.\n\nMore savers are packages of their own. Install one and it appears in the list.");
+DefConst('kDrAboutText, "NewtonDrift 0.6.0\nScreen savers for the Newton\n\n(C) 2026 Marisa Giancarla\ninfo@newtoncity.org\nhttps://newtoncity.org\n\nFree software: GNU GPL version 3");
+DefConst('kDrHelpText, "Tap the name of the saver to pick another. Tap the settings below it to change them.\n\nStart Now fills the screen. A tap or a key brings your Newton back.\n\nWith Start when idle on, the saver comes by itself when the Newton would have gone to sleep. On batteries it runs for five minutes, and then the Newton does go to sleep. Plugged in, with \"Don't sleep when plugged in\" ticked under Sleep in Prefs, it runs on.\n\nMore savers are packages of their own. Install one and it appears in the list.");
 
 DefConst('kDrFrameStyle, {penSize: 2, penPattern: vfBlack, fillPattern: vfWhite});
 DefConst('kDrKeyStyle,   {penSize: 1, penPattern: vfBlack, fillPattern: vfWhite});
@@ -59,8 +59,17 @@ DefConst('kDrSettings, {
 DefConst('kDrStartButton, {
     _proto: protoTextButton,
     text: "Start Now",
-    viewBounds: {left: 70, top: 206, right: 170, bottom: 224},
+    viewBounds: {left: 70, top: 230, right: 170, bottom: 248},
     buttonClickScript: func() drBase:Start()
+});
+
+DefConst('kDrIdleButton, {
+    _proto: protoTextButton,
+    text: "Start when idle: Off",
+    viewBounds: {left: 12, top: 202, right: 228, bottom: 220},
+    viewSetupFormScript: func() self.text := drBase:IdleText(),
+    viewSetupDoneScript: func() drBase.views.idle := self,
+    buttonClickScript: func() drBase:SwitchIdle()
 });
 
 // The standard "i" button in the lower left corner
@@ -71,7 +80,7 @@ DefConst('kDrInfoButton, {
     viewSetupFormScript: func()
     begin
         inherited:?viewSetupFormScript();   // let the proto set up its icon
-        self.viewBounds := RelBounds(8, 236, 18, 16);
+        self.viewBounds := RelBounds(8, 256, 18, 16);
     end,
     DoInfoAbout: func() drBase:ShowPage("NewtonDrift", drBase.aboutText),
     DoInfoHelp: func() drBase:ShowPage("Help", drBase.helpText)
@@ -202,7 +211,10 @@ DefConst('kDrStage, {
         local g := Gestalt(kGestalt_SystemInfo);
         local w := g.screenWidth;
         local h := g.screenHeight;
-        self.viewBounds := {left: 0, top: 0, right: w, bottom: h};
+        self.wide := w;
+        self.high := h;
+        // a little over the edge: in Einstein the last row showed otherwise
+        self.viewBounds := {left: 0, top: 0, right: w + 2, bottom: h + 2};
     end,
 
     drBase: nil,
@@ -218,9 +230,6 @@ DefConst('kDrStage, {
 
     viewSetupDoneScript: func()
     begin
-        local b := :LocalBox();
-        self.wide := b.right - b.left;
-        self.high := b.bottom - b.top;
         self.layers := [];
         self.sprites := [];
         self.stale := [];
@@ -407,7 +416,7 @@ DefConst('kDrStage, {
     begin
         local s;
         if not self.running or not self.layers then return nil;
-        :DrawShape(:Scene(0, 0, self.wide, self.high), nil);
+        :DrawShape(:Scene(0, 0, self.wide + 2, self.high + 2), nil);
         :Home();
         self.stale := [];
         foreach s in self.sprites do s.was := :Now(s);
@@ -542,12 +551,15 @@ DefConst('kDrBase, {
     viewFlags: vApplication + vVisible + vClickable,
     viewFormat: vfFillWhite + vfFrameBlack + vfPen(2) + vfRound(4),
     viewJustify: vjParentCenterH + vjParentCenterV,
-    viewBounds: {left: 0, top: 0, right: 240, bottom: 260},
+    viewBounds: {left: 0, top: 0, right: 240, bottom: 280},
     ReorientToScreen: ROM_DefRotateFunc,
     aboutText: kDrAboutText,
     helpText: kDrHelpText,
+    views: nil,
+    gStage: nil,
+    gByWatcher: nil,
 
-    stepChildren: [kDrTitle, kDrNameButton, kDrAbout, kDrSettings,
+    stepChildren: [kDrTitle, kDrNameButton, kDrAbout, kDrSettings, kDrIdleButton,
                    kDrStartButton, kDrInfoButton, kDrCloseBox],
 
     viewSetupFormScript: func()
@@ -559,6 +571,9 @@ DefConst('kDrBase, {
         self.gTextSlip := nil;
         self.gChoices := Clone({});
         self.gWanted := nil;
+        self.gIdle := nil;
+        self.gByWatcher := nil;     // the watcher started the saver
+        self.gCloseToo := nil;      // and opened this window for it
         :LoadPrefs();
         :FindSavers();
     end,
@@ -663,8 +678,9 @@ DefConst('kDrBase, {
     begin
         local s, items := [];
         local b := self.views.name:GlobalBox();
+        local mine := :GlobalBox();         // DoPopup counts from this view
         foreach s in self.gSavers do AddArraySlot(items, Clone(s.name));
-        DoPopup(items, b.left, b.bottom, self);
+        DoPopup(items, b.left - mine.left, b.bottom - mine.top, self);
         nil;
     end,
 
@@ -715,6 +731,7 @@ DefConst('kDrBase, {
         begin
             local prefs := GetAppPrefs(kAppSymbol, Clone({saver: nil, choices: nil}));
             self.gWanted := prefs.saver;
+            self.gIdle := prefs.idle;
             if prefs.choices then self.gChoices := DeepClone(prefs.choices);
         end
         onexception |evt.ex| do nil;
@@ -727,10 +744,36 @@ DefConst('kDrBase, {
         begin
             local prefs := GetAppPrefs(kAppSymbol, Clone({saver: nil, choices: nil}));
             prefs.saver := self.gWanted;
+            prefs.idle := self.gIdle;
             prefs.choices := DeepClone(self.gChoices);
             EntryChangeXmit(prefs, nil);
         end
         onexception |evt.ex| do nil;
+        nil;
+    end,
+
+    // ---------------- start when idle (see watch.ns) ----------------
+
+    IdleText: func() "Start when idle: " & if self.gIdle then "On" else "Off",
+
+    SwitchIdle: func()
+    begin
+        local w := GetGlobals().('|NewtonDriftWatcher:fstltna|);
+        self.gIdle := not self.gIdle;
+        SetValue(self.views.idle, 'text, :IdleText());
+        :SavePrefs();
+        if w then w:Switch(self.gIdle);
+        nil;
+    end,
+
+    StartByWatcher: func()
+    begin
+        local closed := not self.views;
+        if closed then :Open();
+        if self.gStage or not self.views then return nil;
+        self.gCloseToo := closed;
+        self.gByWatcher := true;
+        :Start();
         nil;
     end,
 
@@ -752,7 +795,10 @@ DefConst('kDrBase, {
     Stopped: func()
     begin
         self.gStage := nil;
+        self.gByWatcher := nil;
         if self.gTrouble then AddDeferredSend(self, 'Trouble, []);
+        if self.gCloseToo then AddDeferredSend(self, 'Close, []);
+        self.gCloseToo := nil;
         nil;
     end,
 
@@ -774,4 +820,158 @@ DefConst('kDrBase, {
         nil;
     end
 });
+
+// ---------------------------------------------------------------------
+//  Start when idle.  This has to work with NewtonDrift closed, so it is a
+//  small frame of its own, the watcher, in the Newton's memory from when
+//  the package is installed (or the Newton restarted) until it goes away.
+//  It is a copy, with nothing in it that belongs to the package.
+//
+//  When it's switched off (the usual thing) it lets everything happen as
+//  if it weren't there.  When it's on:
+//  - The Newton asks before it goes to sleep for being idle.  The watcher
+//    says no, and starts the saver.  After 'most' seconds it says yes.
+//    The power switch is never refused.
+//  - Plugged in, the Newton may not ask, so the watcher also looks at the
+//    idle time itself, twice a minute.  There the saver runs on.
+//
+//  EventPause, a method of the root view, gives the idle time in seconds.
+//  It is undocumented; without it only the first way works.
+// ---------------------------------------------------------------------
+
+DefConst('kDrWatcher, {
+    on: nil,
+    most: 300,              // how long the saver holds off sleep, in seconds
+    every: 30000,           // how often to look, in milliseconds
+    since: nil,             // Ticks when it started a saver
+    here: true,
+    looking: nil,
+
+    Arrive: func()
+    begin
+        local w := self;
+        RegPowerOff('|NewtonDrift:fstltna|, func(what, why) w:Asked(what, why));
+        try self.on := GetAppPrefs('|NewtonDrift:fstltna|, Clone({saver: nil, choices: nil})).idle
+        onexception |evt.ex| do self.on := nil;
+        :LookLater();
+        nil;
+    end,
+
+    // The package is going: nothing of it may be left on the screen
+    Leave: func()
+    begin
+        local app := :App();
+        if app and app.views then
+            try
+            begin
+                app.gCloseToo := nil;
+                app.gTrouble := nil;
+                app:Close();
+            end
+            onexception |evt.ex| do nil;
+        self.here := nil;
+        self.on := nil;
+        UnRegPowerOff('|NewtonDrift:fstltna|);
+        nil;
+    end,
+
+    Switch: func(on)
+    begin
+        self.on := on;
+        :LookLater();
+        nil;
+    end,
+
+    App: func() GetRoot().('|NewtonDrift:fstltna|),
+
+    // the saver this started, if it still runs
+    Running: func()
+    begin
+        local app := :App();
+        return app and app.gStage and app.gByWatcher;
+    end,
+
+    // nil to 'okToPowerOff cancels the sleep
+    Asked: func(what, why)
+    begin
+        local app := :App();
+        if what = 'okToPowerOff then
+        begin
+            if not self.on or why <> 'idle then return true;
+            if app and app.gStage then
+                // one started by hand doesn't hold off sleep
+                return not (:Running() and self.since and Ticks() - self.since < self.most * 60);
+            if not :CanStart() then return true;
+            AddDeferredSend(self, 'StartSaver, []);
+            return nil;
+        end;
+        // going to sleep: wake up to what was there before the saver
+        if what = 'powerOff and app and app.gStage then
+            try app.gStage:Close() onexception |evt.ex| do nil;
+        nil;
+    end,
+
+    CanStart: func()
+    begin
+        local app := :App();
+        return self.here and app and not app.gStage;
+    end,
+
+    StartSaver: func()
+    begin
+        if not self.on or not :CanStart() then return nil;
+        self.since := Ticks();
+        :App():StartByWatcher();
+        nil;
+    end,
+
+    LookLater: func()
+    begin
+        local w := self;
+        if self.looking or not self.on then return nil;
+        self.looking := true;
+        AddDelayedCall(func() w:Look(), [], self.every);
+        nil;
+    end,
+
+    Look: func()
+    begin
+        local idle, limit;
+        self.looking := nil;
+        if not self.on or not self.here then return nil;
+        try
+        begin
+            limit := GetUserConfig('sleepTime);
+            if not limit then limit := 300;
+            // on batteries the Newton asks by itself, if it ever sleeps
+            if GetUserConfig('sleepTime) = nil
+               or (BatteryStatus(0).acPower = 'yes and not GetUserConfig('powerSleep)) then
+                if GetRoot().EventPause and GetRoot():EventPause(nil) >= limit then :StartSaver();
+        end
+        onexception |evt.ex| do nil;
+        :LookLater();
+        nil;
+    end
+});
+
+InstallScript := func(partFrame)
+begin
+    local all := GetGlobals();
+    local key := EnsureInternal('|NewtonDriftWatcher:fstltna|);
+    if all.(key) then all.(key):Leave();
+    all.(key) := TotalClone(partFrame.watcher);
+    all.(key):Arrive();
+end;
+
+RemoveScript := func(partFrame)
+begin
+    local all := GetGlobals();
+    if all.('|NewtonDriftWatcher:fstltna|) then
+    begin
+        all.('|NewtonDriftWatcher:fstltna|):Leave();
+        RemoveSlot(all, '|NewtonDriftWatcher:fstltna|);
+    end;
+end;
+
+SetPartFrameSlot('watcher, kDrWatcher);
 

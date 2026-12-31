@@ -1,6 +1,6 @@
 # NewtonDrift
 
-Version 0.5.0, for testing. See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
+Version 0.6.0, for testing. See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
 A screen saver engine for the MessagePad 2000/2100 (Newton OS 2.1). Savers are added as separate packages, and [SAVERS.md](SAVERS.md) tells how to write one.
 
@@ -15,7 +15,13 @@ Install `NewtonDrift.pkg`, and the savers you like from `modules/`. Tap the name
 | Starfield | Built in. A quiet flight through the stars |
 | Moonlight Mail | `modules/DriftMoonlightMail.pkg`. An owl carries the night post over a sleeping town. Where a letter lands, somebody lights a lamp to read it |
 
-NewtonDrift doesn't start by itself yet, and doesn't keep the Newton awake: on batteries it goes to sleep when it always does.
+**Start when idle** is off to begin with. Switched on, the saver comes by itself when the Newton would have gone to sleep, also with NewtonDrift closed:
+
+- On batteries it runs for five minutes, and then the Newton does go to sleep.
+- Plugged in, with "Don't sleep when plugged in" ticked under Sleep in Prefs, it runs until you come back. It starts after the time set there, or after five minutes if that is "never".
+- The power switch works as always.
+
+A saver started with **Start Now** doesn't keep the Newton awake.
 
 ## Files
 
@@ -31,16 +37,17 @@ On an ARM computer, add `-DCMAKE_C_FLAGS=-fsigned-char -DCMAKE_CXX_FLAGS=-fsigne
 
 ## Building with NTK 1.6.4
 
-As for NewtonDaB, with `NewtonDrift.f`, the symbol `NewtonDrift:fstltna` and this afterScript: `foreach slot, val in kDrBase do thisView.(slot) := val;`. A saver is an **auto part** made from its `.f` file alone.
+As for NewtonDaB, with `NewtonDrift.f`, the symbol `NewtonDrift:fstltna` and this afterScript: `foreach slot, val in kDrBase do thisView.(slot) := val;`. The install and remove scripts are in `NewtonDrift.f` too. A saver is an **auto part** made from its `.f` file alone.
 
 ## What's been tested
 
-`tests/run.ns` and `tests/sideways.ns` run it on [newton-re](https://github.com/dparnell/newton-re): both savers in both directions, stopping by pen and by key, a saver that fails, one made for a newer NewtonDrift, and removing a saver's package while it runs.
+`tests/run.ns`, `tests/sideways.ns` and `tests/idle.ns` run it on [newton-re](https://github.com/dparnell/newton-re): both savers in both directions, stopping by pen and by key, a saver that fails, one made for a newer NewtonDrift, removing a saver's package while it runs, and starting when idle, on batteries and plugged in.
 
-**Not tested yet:** Einstein, a real Newton, and building in NTK. Please look out for:
+In Einstein, Starfield 0.5.0 has been run from **Start Now**. newton-re has a lock screen of its own that comes up as soon as sleep is asked for, so there the saver starts in front of it.
+
+**Not tested yet:** starting when idle in Einstein, a real Newton, and building in NTK. Please look out for:
 
 - how smooth Moonlight Mail is on a real 2100, and whether the gray smears
-- whether the saver covers the whole screen, with the button bar
 - how much memory is free while it runs
 
 ## DriftProbe
@@ -68,7 +75,7 @@ With tntk built as above, and NewtonDaB beside it for its package checks:
 
 ### What's been tested
 
-`tests/run.ns` runs it on [newton-re](https://github.com/dparnell/newton-re): a key resets the idle time, idle sleep is refused only while the button is on, the power switch always works, and closing the window unregisters it. In Einstein, an idle sleep request came 325 seconds after the last tap, with Sleep set to 5 minutes. **Not tested yet:** refusing sleep in Einstein, a real Newton, and building in NTK.
+`tests/run.ns` runs it on [newton-re](https://github.com/dparnell/newton-re): a key resets the idle time, idle sleep is refused only while the button is on, the power switch always works, and closing the window unregisters it. In Einstein, an idle sleep request came 325 seconds after the last tap, with Sleep set to 5 minutes. Refusing it works there too. **Not tested yet:** a real Newton, and building in NTK.
 
 ## License
 

@@ -28,7 +28,10 @@ DefConst('kDrStage, {
         local g := Gestalt(kGestalt_SystemInfo);
         local w := g.screenWidth;
         local h := g.screenHeight;
-        self.viewBounds := {left: 0, top: 0, right: w, bottom: h};
+        self.wide := w;
+        self.high := h;
+        // a little over the edge: in Einstein the last row showed otherwise
+        self.viewBounds := {left: 0, top: 0, right: w + 2, bottom: h + 2};
     end,
 
     drBase: nil,
@@ -44,9 +47,6 @@ DefConst('kDrStage, {
 
     viewSetupDoneScript: func()
     begin
-        local b := :LocalBox();
-        self.wide := b.right - b.left;
-        self.high := b.bottom - b.top;
         self.layers := [];
         self.sprites := [];
         self.stale := [];
@@ -233,7 +233,7 @@ DefConst('kDrStage, {
     begin
         local s;
         if not self.running or not self.layers then return nil;
-        :DrawShape(:Scene(0, 0, self.wide, self.high), nil);
+        :DrawShape(:Scene(0, 0, self.wide + 2, self.high + 2), nil);
         :Home();
         self.stale := [];
         foreach s in self.sprites do s.was := :Now(s);
