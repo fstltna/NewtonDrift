@@ -84,7 +84,7 @@ DefConst('kDrWatcher, {
         end;
         // going to sleep: wake up to what was there before the saver
         if what = 'powerOff and app and app.gStage then
-            try app.gStage:Close() onexception |evt.ex| do nil;
+            try app:StopForSleep() onexception |evt.ex| do nil;
         nil;
     end,
 

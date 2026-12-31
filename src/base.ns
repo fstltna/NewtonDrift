@@ -254,6 +254,18 @@ DefConst('kDrBase, {
         nil;
     end,
 
+    // The Newton is about to sleep.  The screen has to be drawn again now:
+    // otherwise it would wake up with the saver's last picture still on it
+    StopForSleep: func()
+    begin
+        local both := self.gCloseToo;
+        self.gCloseToo := nil;
+        self.gStage:Close();
+        if both then :Close();
+        RefreshViews();
+        nil;
+    end,
+
     Stopped: func()
     begin
         self.gStage := nil;

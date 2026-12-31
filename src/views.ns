@@ -1,5 +1,5 @@
 // =====================================================================
-//  NewtonDrift 0.6.0  -  a screen saver engine for Newton OS 2.1
+//  NewtonDrift 0.6.1  -  a screen saver engine for Newton OS 2.1
 //  (C) 2026 Marisa Giancarla, info@newtoncity.org, https://newtoncity.org
 //
 //  Made by pkg/join.py from src/ and savers/: change things there.
@@ -9,7 +9,7 @@
 DefConst('kDrRegistry, '|NewtonDriftSavers:fstltna|);
 DefConst('kDrApi, 1);           // see SAVERS.md
 
-DefConst('kDrAboutText, "NewtonDrift 0.6.0\nScreen savers for the Newton\n\n(C) 2026 Marisa Giancarla\ninfo@newtoncity.org\nhttps://newtoncity.org\n\nFree software: GNU GPL version 3");
+DefConst('kDrAboutText, "NewtonDrift 0.6.1\nScreen savers for the Newton\n\n(C) 2026 Marisa Giancarla\ninfo@newtoncity.org\nhttps://newtoncity.org\n\nFree software: GNU GPL version 3");
 DefConst('kDrHelpText, "Tap the name of the saver to pick another. Tap the settings below it to change them.\n\nStart Now fills the screen. A tap or a key brings your Newton back.\n\nWith Start when idle on, the saver comes by itself when the Newton would have gone to sleep. On batteries it runs for five minutes, and then the Newton does go to sleep. Plugged in, with \"Don't sleep when plugged in\" ticked under Sleep in Prefs, it runs on.\n\nMore savers are packages of their own. Install one and it appears in the list.");
 
 DefConst('kDrFrameStyle, {penSize: 2, penPattern: vfBlack, fillPattern: vfWhite});

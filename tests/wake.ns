@@ -1,0 +1,41 @@
+// As run.ns: what is on the screen at the moment the Newton wakes up?
+HostInclude("common.ns"); HostInclude("walkhelpers.ns"); HostInclude("apphelpers.ns");
+wtName := "wake"; sym := '|NewtonDrift:fstltna|;
+app := func() GetRoot().(sym);
+w := func() GetGlobals().('|NewtonDriftWatcher:fstltna|);
+later := func(ms, fn) AddDelayedCall(fn, nil, ms);
+on := func() if (call app with ()).gStage then true else nil;
+wakes := 0;
+RegPowerOn('wakeTest, func(why) begin wakes := wakes + 1; ScreenSnapshot("/tmp/w" & wakes & ".pgm"); end);
+// this one is asked last, so it sees the screen as the Newton will sleep with it
+sleepShot := func() begin
+ UnRegPowerOff('zzWakeTest);
+ RegPowerOff('zzWakeTest, func(what, why) begin
+  if what = 'powerOff then ScreenSnapshot("/tmp/w" & (wakes + 3) & ".pgm");
+  what = 'okToPowerOff; end);
+end;
+call walkSetup with ([2,0,45], func() begin
+ UnRegPowerOff('|QuickSheet:host|);
+ HostSetBattery({percent: 80, millivolts: 5600});
+ ScreenSnapshot("/tmp/w0.pgm");
+ call sleepShot with ();
+ (call w with ()):Switch(true); (call w with ()).most := 20;
+ SetUserConfig('sleepTime, 5);
+ call waitFor with ("saver by itself", on, func() call later with (3000, func() begin
+  HostWakeAfter(2000);
+  call waitFor with ("sleep after the limit", func() wakes = 1, func() call later with (1500, func() begin
+   Print("after waking: stage " & (if call on with () then "open" else "closed") & ", window " & if (call app with ()).viewCObject then "open" else "closed");
+   // one started by hand, and the power switch
+   SetUserConfig('sleepTime, 600);
+   (call app with ()):Open(); call later with (1000, func() begin
+    (call app with ()):Start(); call later with (3000, func() begin
+     HostWakeAfter(2000); HostPowerSwitch();
+     call waitFor with ("switch", func() wakes = 2, func() call later with (1500, func() begin
+      Print("by hand: stage " & (if call on with () then "open" else "closed") & ", window " & if (call app with ()).viewCObject then "open" else "closed");
+      Print("ALLDONE"); HostQuit();
+     end), 30);
+    end);
+   end);
+  end), 100);
+ end), 60);
+end);

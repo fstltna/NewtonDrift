@@ -1,6 +1,6 @@
 # NewtonDrift
 
-Version 0.6.0, for testing. See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
+Version 0.6.1, for testing. See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
 
 A screen saver engine for the MessagePad 2000/2100 (Newton OS 2.1). Savers are added as separate packages, and [SAVERS.md](SAVERS.md) tells how to write one.
 
@@ -41,14 +41,17 @@ As for NewtonDaB, with `NewtonDrift.f`, the symbol `NewtonDrift:fstltna` and thi
 
 ## What's been tested
 
-`tests/run.ns`, `tests/sideways.ns` and `tests/idle.ns` run it on [newton-re](https://github.com/dparnell/newton-re): both savers in both directions, stopping by pen and by key, a saver that fails, one made for a newer NewtonDrift, removing a saver's package while it runs, and starting when idle, on batteries and plugged in.
+`tests/run.ns`, `tests/sideways.ns`, `tests/idle.ns` and `tests/wake.ns` run it on [newton-re](https://github.com/dparnell/newton-re): both savers in both directions, stopping by pen and by key, a saver that fails, one made for a newer NewtonDrift, removing a saver's package while it runs, and starting when idle, on batteries and plugged in.
 
-In Einstein, Starfield 0.5.0 has been run from **Start Now**. newton-re has a lock screen of its own that comes up as soon as sleep is asked for, so there the saver starts in front of it.
+In Einstein, both savers fill the screen. **Start when idle** in 0.6.0 started by itself there, and the Newton went to sleep five minutes later. newton-re has a lock screen of its own that comes up as soon as sleep is asked for, so there the saver starts in front of it.
 
-**Not tested yet:** starting when idle in Einstein, a real Newton, and building in NTK. Please look out for:
+**Not tested yet:** a real Newton, and building in NTK. Please look out for:
 
 - how smooth Moonlight Mail is on a real 2100, and whether the gray smears
 - how much memory is free while it runs
+- starting when idle during an online session, such as in NewtonGo or NewtonHotline
+
+Einstein leaves a line of the button bar along the bottom of its window when it only draws part of the screen. That is a mistake in Einstein, with a fix sent to its authors at the end of 2026.
 
 ## DriftProbe
 

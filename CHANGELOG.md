@@ -1,11 +1,14 @@
 # Changes
 
+## 0.6.1
+
+- Waking up no longer shows the saver for a moment
+
 ## 0.6.0
 
 - **Start when idle**, off to begin with: the saver comes when the Newton would have gone to sleep. On batteries the Newton does go to sleep five minutes later; plugged in, the saver runs on
 - Going to sleep ends a saver, so the Newton wakes up to what was there before
 - The list of savers opens right below the name
-- Savers cover the last row of the screen in Einstein
 - Removing NewtonDrift while a saver runs no longer gives an error
 
 ## 0.5.0
