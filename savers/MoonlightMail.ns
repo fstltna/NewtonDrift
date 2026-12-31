@@ -1,0 +1,160 @@
+// =====================================================================
+//  Moonlight Mail  -  a saver for NewtonDrift
+//  An owl carries the night post over a sleeping town.  Its letters come
+//  down by parachute, and where one lands somebody lights a lamp to read.
+//  An example with layers and sprites.  See SAVERS.md.
+//  (C) 2026 Marisa Giancarla, info@newtoncity.org, https://newtoncity.org
+// =====================================================================
+
+DefConst('kSaver, {
+    id: 'moonlightMail,
+    api: 1,
+    name: "Moonlight Mail",
+    version: "0.5.0",
+    about: "An owl carries the night post over a sleeping town. Where a letter lands, somebody lights a lamp to read it.",
+    settings: [
+        {key: 'mail, label: "Post", choices: ["Light", "Usual", "Heavy"], usual: 1},
+        {key: 'owl, label: "Owl", choices: ["Calm", "Brisk"], usual: 0}
+    ],
+
+    owlPics: [kMmOwlR0, kMmOwlR1, kMmOwlR2, kMmOwlL0, kMmOwlL1, kMmOwlL2],
+    owlMasks: [kMmOwlR0Mask, kMmOwlR1Mask, kMmOwlR2Mask, kMmOwlL0Mask, kMmOwlL1Mask, kMmOwlL2Mask],
+    letterPics: [kMmLetter0, kMmLetter1, kMmLetter2],
+    letterMasks: [kMmLetter0Mask, kMmLetter1Mask, kMmLetter2Mask],
+    moonPic: kMmMoon,
+    townPic: kMmTown,
+    litPic: kMmLit,
+    roof: kMmRoof,
+    windows: kMmWindows,
+
+    Start: func(stage)
+    begin
+        local i;
+        local w := stage:Width();
+        local h := stage:Height();
+        // the town is 480 dots wide; a screen held upright shows its middle
+        self.townX := (w - 480) div 2;
+        self.townY := h - 112;
+        for i := 0 to 27 do
+            stage:AddDot(Random(4, w - 4), Random(4, h - 130), if i mod 7 = 0 then 2 else 1,
+                         if i mod 3 = 0 then kRGB_Gray4 else kRGB_Gray8);
+        stage:AddLayer(self.moonPic, w - 90, 26);
+        stage:AddLayer(self.townPic, self.townX, self.townY);
+        self.owl := stage:AddSprite(self.owlPics, self.owlMasks, 0, 0);
+        self.owl.hidden := true;
+        self.rest := 5;                     // frames until the owl comes
+        self.most := [2, 4, 7][stage:Setting('mail)];
+        self.speed := [5, 8][stage:Setting('owl)];
+        self.letters := [];
+        self.lamps := [];                   // the windows that are lit
+        self.beat := 0;
+    end,
+
+    Frame: func(stage)
+    begin
+        self.beat := self.beat + 1;
+        :MoveOwl(stage);
+        :MoveLetters(stage);
+        // after a while people go back to sleep
+        if Length(self.lamps) > 0 and (Length(self.lamps) > 9 or self.beat mod 180 = 0) then
+        begin
+            stage:RemoveLayer(self.lamps[0]);
+            ArrayRemoveCount(self.lamps, 0, 1);
+        end;
+        return 90;
+    end,
+
+    MoveOwl: func(stage)
+    begin
+        local o := self.owl;
+        local wing, letter;
+        if o.hidden then
+        begin
+            self.rest := self.rest - 1;
+            if self.rest > 0 then return nil;
+            self.way := if Random(0, 1) = 0 then 1 else -1;
+            self.level := Random(24, Max(30, stage:Height() - 230));
+            self.nextDrop := Random(8, 20);
+            o.x := if self.way > 0 then -60 else stage:Width() - 4;
+            o.hidden := nil;
+        end;
+        o.x := o.x + self.way * self.speed;
+        wing := [0, 1, 2, 1][(self.beat div 2) mod 4];
+        o.y := self.level + [0, 1, 3, 2][(self.beat div 2) mod 4];
+        o.pic := if self.way > 0 then wing else wing + 3;
+        if o.x < -64 or o.x > stage:Width() then
+        begin
+            o.hidden := true;
+            self.rest := Random(15, 50);
+            return nil;
+        end;
+        self.nextDrop := self.nextDrop - 1;
+        if self.nextDrop <= 0 and Length(self.letters) < self.most
+           and o.x > 10 and o.x < stage:Width() - 74 then
+        begin
+            letter := stage:AddSprite(self.letterPics, self.letterMasks, o.x + 20, o.y + 40);
+            letter.home := letter.x;
+            letter.age := Random(0, 15);
+            AddArraySlot(self.letters, letter);
+            self.nextDrop := Random(10, 24);
+        end;
+        nil;
+    end,
+
+    MoveLetters: func(stage)
+    begin
+        local i, s, q;
+        for i := Length(self.letters) - 1 to 0 by -1 do
+        begin
+            s := self.letters[i];
+            s.age := s.age + 1;
+            q := (s.age div 2) mod 16;      // from side to side
+            s.x := s.home + [0, 1, 3, 5, 6, 5, 3, 1, 0, -1, -3, -5, -6, -5, -3, -1][q];
+            s.pic := [1, 2, 2, 2, 1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 2, 2][q];
+            s.y := s.y + 2;
+            if s.y + 32 >= :RoofAt(s.x + 12) then
+            begin
+                stage:RemoveSprite(s);
+                ArrayRemoveCount(self.letters, i, 1);
+                :Light(stage, s.x + 12);
+            end;
+        end;
+        nil;
+    end,
+
+    RoofAt: func(x)
+        self.townY + self.roof[Max(0, Min(59, (x - self.townX) div 8))],
+
+    // Lights the dark window nearest to x
+    Light: func(stage, x)
+    begin
+        local i, wx, wy, far, lamp, best := nil, least := 60;
+        for i := 0 to Length(self.windows) - 2 by 2 do
+        begin
+            wx := self.townX + self.windows[i];
+            wy := self.townY + self.windows[i + 1];
+            far := Abs(wx + 3 - x);
+            if far < least then
+            begin
+                foreach lamp in self.lamps do
+                    if lamp.left = wx and lamp.top = wy then far := 999;
+                if far < least then
+                begin
+                    least := far;
+                    best := i;
+                end;
+            end;
+        end;
+        if best then
+            AddArraySlot(self.lamps, stage:AddLayer(self.litPic,
+                self.townX + self.windows[best], self.townY + self.windows[best + 1]));
+        nil;
+    end,
+
+    Stop: func(stage)
+    begin
+        self.owl := nil;
+        self.letters := nil;
+        self.lamps := nil;
+    end
+});

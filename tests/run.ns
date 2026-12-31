@@ -1,0 +1,88 @@
+// Runs NewtonDrift on newton-re (github.com/dparnell/newton-re).  Copy this into
+// its src/host/demo/ and, from the top of newton-re:
+//   build/host/host/newton --display 320x480 --erase --store /tmp/drift.store \
+//       --headless 200 --package NewtonDrift.pkg --package modules/DriftMoonlightMail.pkg \
+//       --script src/host/demo/run.ns
+HostInclude("common.ns"); HostInclude("walkhelpers.ns"); HostInclude("apphelpers.ns");
+wtName := "drift"; sym := '|NewtonDrift:fstltna|;
+app := func() GetRoot().(sym);
+shot := func(n) ScreenSnapshot("/tmp/d" & n & ".pgm");
+later := func(ms, fn) AddDelayedCall(fn, nil, ms);
+running := func() if (call app with ()).gStage then true else nil;
+say := func(what, ok) Print(what & ": " & if ok then "ok" else "FAILED");
+rate := func(name, andThen) begin
+ local f0 := (call app with ()).gStage.frames, t0 := Ticks();
+ call later with (4000, func() begin
+  Print(name & " frames a second: " & ((call app with ()).gStage.frames - f0) * 60 / (Ticks() - t0));
+  call andThen with ();
+ end);
+end;
+call walkSetup with ([2,0,45], func() begin
+ UnRegPowerOff('|QuickSheet:host|);
+ call openFromExtras with ("NewtonDrift", sym, func() begin
+  local a := call app with ();
+  GetRoot().extrasDrawer:Close();
+  call say with ("two savers", Length(a.gSavers) = 2);
+  call later with (800, func() begin
+   call shot with (1);
+   call tapButtonText with (a, "Start Now");
+   call later with (3000, func() begin
+    call say with ("starfield runs", call running with ());
+    call shot with (2);
+    call rate with ("starfield", func() begin
+     call tapAt with (100, 200);
+     call later with (1200, func() begin
+      call say with ("a tap stops it", not call running with ());
+      a:pickActionScript(1);
+      a:TapSetting(0);
+      call later with (800, func() begin
+       call shot with (3);
+       call tapButtonText with (a, "Start Now");
+       call waitFor with ("the owl in the middle", func() begin local o := a.gStage.saver.owl; not o.hidden and o.x > 60 and o.x < 200 and Length(a.gStage.saver.letters) > 0 end, func() begin
+        call shot with (4);
+        call rate with ("moonlight mail", func() call later with (16000, func() begin
+         call shot with (5);
+         Print("letters " & Length(a.gStage.saver.letters) & ", lamps " & Length(a.gStage.saver.lamps));
+         GetRoot():Dirty(); RefreshViews(); call shot with (6);
+         call later with (3000, func() begin
+          call typeKey with (0);
+          call later with (1500, func() begin
+           call say with ("a key stops it", not call running with ());
+           // a saver that fails is stopped
+           GetGlobals().('|NewtonDriftSavers:fstltna|).bad := {id: 'bad, api: 1, name: "Bad", Start: func(s) nil, Frame: func(s) 1 + nil};
+           GetGlobals().('|NewtonDriftSavers:fstltna|).future := {id: 'future, api: 99, name: "Future", Start: func(s) nil, Frame: func(s) nil};
+           a:SaverAdded('bad);
+           call say with ("newer kind left out", Length(a.gSavers) = 3);
+           foreach i, s in a.gSavers do if s.id = 'bad then a:pickActionScript(i);
+           a:Start();
+           call later with (2500, func() begin
+            call say with ("bad one stopped", not call running with ());
+            call shot with (7);
+            a:pickActionScript(1);
+            RemoveSlot(GetGlobals().('|NewtonDriftSavers:fstltna|), 'bad);
+            foreach i, s in a.gSavers do if s.id = 'moonlightMail then a:pickActionScript(i);
+            a:Start();
+            call later with (3000, func() begin
+             call say with ("mail runs again", call running with ());
+             // its package taken away while it runs
+             foreach st in GetStores() do foreach p in GetPackages() do
+              if StrPos(p.title, "MoonlightMail", 0) then try SafeRemovePackage(p.id) onexception |evt.ex| do Print("remove threw");
+             call later with (2500, func() begin
+              call say with ("stopped when its package went", not call running with ());
+              call say with ("and off the list", Length(a.gSavers) = 1);
+              call shot with (8); a:Close();
+              call later with (1500, func() begin Print("ALLDONE"); HostQuit(); end);
+             end);
+            end);
+           end);
+          end);
+         end);
+        end));
+       end, 40);
+      end);
+     end);
+    end);
+   end);
+  end);
+ end);
+end);

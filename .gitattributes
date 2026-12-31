@@ -3,3 +3,5 @@
 *.pict binary
 icon/.rsrc/* binary
 icon/.finf/* binary
+*.pkg binary
+icon/NewtonDrift?Icons binary

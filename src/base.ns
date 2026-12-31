@@ -1,0 +1,247 @@
+// ---------------------------------------------------------------------
+//  Base (application) view: picking a saver, its settings, and starting it
+//
+//  self.gSavers   the savers there are, built-in ones first
+//  self.gAt       the number of the one picked
+//  self.gChoices  for each saver's id, a frame with the number of the
+//                 choice for each of its settings
+//  self.gStage    the stage, while a saver runs
+// ---------------------------------------------------------------------
+
+DefConst('kDrBase, {
+    viewClass: clView,
+    viewFlags: vApplication + vVisible + vClickable,
+    viewFormat: vfFillWhite + vfFrameBlack + vfPen(2) + vfRound(4),
+    viewJustify: vjParentCenterH + vjParentCenterV,
+    viewBounds: {left: 0, top: 0, right: 240, bottom: 260},
+    ReorientToScreen: ROM_DefRotateFunc,
+    aboutText: kDrAboutText,
+    helpText: kDrHelpText,
+
+    stepChildren: [kDrTitle, kDrNameButton, kDrAbout, kDrSettings,
+                   kDrStartButton, kDrInfoButton, kDrCloseBox],
+
+    viewSetupFormScript: func()
+    begin
+        self.drBase := self;
+        self.views := Clone({});
+        self.gStage := nil;
+        self.gTrouble := nil;
+        self.gTextSlip := nil;
+        self.gChoices := Clone({});
+        self.gWanted := nil;
+        :LoadPrefs();
+        :FindSavers();
+    end,
+
+    viewSetupDoneScript: func()
+    begin
+        AddDelayedSend(self, 'FirstPaint, [], 50);
+        nil;
+    end,
+
+    // Changing child views while the app is still opening makes the Newton
+    // skip its first full drawing, so that waits until just afterwards
+    FirstPaint: func()
+    begin
+        if not self.views then return nil;
+        :ShowSaver();
+        :Dirty();
+        nil;
+    end,
+
+    viewQuitScript: func()
+    begin
+        if self.gStage then self.gStage:Close();
+        if self.gTextSlip then self.gTextSlip:Close();
+        :SavePrefs();
+        self.views := nil;
+        self.gSavers := nil;
+        nil;
+    end,
+
+    // ---------------- the savers ----------------
+
+    FindSavers: func()
+    begin
+        local s, more := GetGlobals().(kDrRegistry);
+        self.gSavers := Clone(kDrBuiltIn);
+        if more then
+            foreach s in more do
+                if :Fits(s) then AddArraySlot(self.gSavers, s);
+        self.gAt := 0;
+        for i := 0 to Length(self.gSavers) - 1 do
+            if self.gSavers[i].id = self.gWanted then self.gAt := i;
+    end,
+
+    // a saver this NewtonDrift can run?
+    Fits: func(s)
+    begin
+        local ok := nil;
+        try
+            ok := IsSymbol(s.id) and IsString(s.name) and IsInteger(s.api) and s.api <= kDrApi
+                  and s.Start and s.Frame
+        onexception |evt.ex| do ok := nil;
+        return ok;
+    end,
+
+    // called by a saver's package when it comes and before it goes
+    SaverAdded: func(id)
+    begin
+        if not self.views then return nil;
+        :FindSavers();
+        :ShowSaver();
+    end,
+
+    SaverGone: func(id)
+    begin
+        if not self.views then return nil;
+        if self.gStage and self.gStage.saver and self.gStage.saver.id = id then self.gStage:Close();
+        :FindSavers();
+        :ShowSaver();
+    end,
+
+    Saver: func() self.gSavers[self.gAt],
+
+    // The choices for a saver, with the usual ones for what isn't there
+    Choices: func(saver)
+    begin
+        local o, mine := self.gChoices.(saver.id);
+        if not mine then
+        begin
+            mine := Clone({});
+            self.gChoices.(EnsureInternal(saver.id)) := mine;
+        end;
+        if saver.settings then
+            foreach o in saver.settings do
+                if not IsInteger(mine.(o.key)) or mine.(o.key) >= Length(o.choices) then
+                    mine.(EnsureInternal(o.key)) := if o.usual then o.usual else 0;
+        return mine;
+    end,
+
+    ShowSaver: func()
+    begin
+        local s;
+        if not self.views or not self.views.name or not self.views.about then return nil;
+        s := :Saver();
+        SetValue(self.views.name, 'text, Clone(s.name));
+        SetValue(self.views.about, 'text, if s.about then Clone(s.about) else "");
+        self.views.settings:Dirty();
+        nil;
+    end,
+
+    PickSaver: func()
+    begin
+        local s, items := [];
+        local b := self.views.name:GlobalBox();
+        foreach s in self.gSavers do AddArraySlot(items, Clone(s.name));
+        DoPopup(items, b.left, b.bottom, self);
+        nil;
+    end,
+
+    pickActionScript: func(index)
+    begin
+        if not self.views or index >= Length(self.gSavers) then return nil;
+        self.gAt := index;
+        self.gWanted := EnsureInternal(:Saver().id);
+        :ShowSaver();
+        :SavePrefs();
+    end,
+
+    pickCancelledScript: func() nil,
+
+    // ---------------- settings ----------------
+
+    DrawSettings: func(v)
+    begin
+        local o, y := 0, s := :Saver();
+        local mine := :Choices(s);
+        local w := v:LocalBox().right;
+        if s.settings then
+            foreach o in s.settings do
+                if y <= 44 then
+                begin
+                    v:DrawShape(MakeRoundRect(0, y, w, y + 19, 6), kDrKeyStyle);
+                    v:DrawShape(MakeText(o.label & ": " & o.choices[mine.(o.key)], 10, y + 1, w - 8, y + 14),
+                                kDrLabelStyle);
+                    y := y + 22;
+                end;
+        nil;
+    end,
+
+    TapSetting: func(n)
+    begin
+        local o, mine, s := :Saver();
+        if not s.settings or n < 0 or n > 2 or n >= Length(s.settings) then return nil;
+        o := s.settings[n];
+        mine := :Choices(s);
+        mine.(o.key) := (mine.(o.key) + 1) mod Length(o.choices);
+        self.views.settings:Dirty();
+        :SavePrefs();
+    end,
+
+    LoadPrefs: func()
+    begin
+        try
+        begin
+            local prefs := GetAppPrefs(kAppSymbol, Clone({saver: nil, choices: nil}));
+            self.gWanted := prefs.saver;
+            if prefs.choices then self.gChoices := DeepClone(prefs.choices);
+        end
+        onexception |evt.ex| do nil;
+        nil;
+    end,
+
+    SavePrefs: func()
+    begin
+        try
+        begin
+            local prefs := GetAppPrefs(kAppSymbol, Clone({saver: nil, choices: nil}));
+            prefs.saver := self.gWanted;
+            prefs.choices := DeepClone(self.gChoices);
+            EntryChangeXmit(prefs, nil);
+        end
+        onexception |evt.ex| do nil;
+        nil;
+    end,
+
+    // ---------------- starting and stopping ----------------
+
+    Start: func()
+    begin
+        local v, s;
+        if self.gStage or not self.views then return nil;
+        s := :Saver();
+        self.gTrouble := nil;
+        v := BuildContext({_proto: kDrStage, drBase: self,
+                           saver: {_proto: s}, choices: :Choices(s)});
+        self.gStage := v;
+        v:Open();
+        nil;
+    end,
+
+    Stopped: func()
+    begin
+        self.gStage := nil;
+        if self.gTrouble then AddDeferredSend(self, 'Trouble, []);
+        nil;
+    end,
+
+    Trouble: func()
+    begin
+        if self.gTrouble then
+            GetRoot():Notify(3, "NewtonDrift", self.gTrouble & " had a problem and was stopped.");
+        self.gTrouble := nil;
+        nil;
+    end,
+
+    ShowPage: func(title, text)
+    begin
+        if self.gTextSlip then self.gTextSlip:Close();
+        self.gSlipTitle := title;
+        self.gSlipText := text;
+        self.gTextSlip := BuildContext({_proto: kDrTextSlip, drBase: self});
+        self.gTextSlip:Open();
+        nil;
+    end
+});

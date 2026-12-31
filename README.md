@@ -1,6 +1,47 @@
 # NewtonDrift
 
-A screen saver engine for the MessagePad 2000/2100 (Newton OS 2.1), with savers added as separate packages. **Not written yet:** so far there is only DriftProbe, below.
+Version 0.5.0, for testing. See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
+
+A screen saver engine for the MessagePad 2000/2100 (Newton OS 2.1). Savers are added as separate packages, and [SAVERS.md](SAVERS.md) tells how to write one.
+
+![Moonlight Mail, upright and sideways, in newton-re](screenshots.png)
+
+## Using it
+
+Install `NewtonDrift.pkg`, and the savers you like from `modules/`. Tap the name to pick a saver, tap its settings to change them, then **Start Now**. A tap or a key ends it. (A key also does what it always does in the program behind.)
+
+| Saver | |
+|---|---|
+| Starfield | Built in. A quiet flight through the stars |
+| Moonlight Mail | `modules/DriftMoonlightMail.pkg`. An owl carries the night post over a sleeping town. Where a letter lands, somebody lights a lamp to read it |
+
+NewtonDrift doesn't start by itself yet, and doesn't keep the Newton awake: on batteries it goes to sleep when it always does.
+
+## Files
+
+`src/` is the engine and `savers/` the savers; `python3 pkg/join.py` joins them into `NewtonDrift.ns` and `modules/`, with `.f` files (Mac line ends) for NTK. `tools/` draws the pictures and the icon.
+
+## Building without NTK
+
+Build [tntk](https://github.com/ekoeppen/tntk) with `pkg/newt0-fixes.patch` applied, as in NewtonGo's README, then:
+
+    python3 pkg/build.py ../tntk/build/tntk ../tntk/examples/native
+
+On an ARM computer, add `-DCMAKE_C_FLAGS=-fsigned-char -DCMAKE_CXX_FLAGS=-fsigned-char` when configuring tntk; without them it only prints its usage message.
+
+## Building with NTK 1.6.4
+
+As for NewtonDaB, with `NewtonDrift.f`, the symbol `NewtonDrift:fstltna` and this afterScript: `foreach slot, val in kDrBase do thisView.(slot) := val;`. A saver is an **auto part** made from its `.f` file alone.
+
+## What's been tested
+
+`tests/run.ns` and `tests/sideways.ns` run it on [newton-re](https://github.com/dparnell/newton-re): both savers in both directions, stopping by pen and by key, a saver that fails, one made for a newer NewtonDrift, and removing a saver's package while it runs.
+
+**Not tested yet:** Einstein, a real Newton, and building in NTK. Please look out for:
+
+- how smooth Moonlight Mail is on a real 2100, and whether the gray smears
+- whether the saver covers the whole screen, with the button bar
+- how much memory is free while it runs
 
 ## DriftProbe
 
@@ -21,15 +62,13 @@ A screen saver engine for the MessagePad 2000/2100 (Newton OS 2.1), with savers 
 
 ### Building it
 
-With tntk built as in NewtonGo's README, and NewtonDaB beside it for its package checks:
+With tntk built as above, and NewtonDaB beside it for its package checks:
 
     python3 tools/DriftProbe/build.py ../tntk/build/tntk ../tntk/examples/native ../NewtonDaB
 
-On an ARM computer, add `-DCMAKE_C_FLAGS=-fsigned-char -DCMAKE_CXX_FLAGS=-fsigned-char` when configuring tntk; without them it only prints its usage message.
-
 ### What's been tested
 
-`tests/run.ns` runs it on [newton-re](https://github.com/dparnell/newton-re): a key resets the idle time, idle sleep is refused only while the button is on, the power switch always works, and closing the window unregisters it. **Not tested yet:** Einstein, a real Newton, and building in NTK.
+`tests/run.ns` runs it on [newton-re](https://github.com/dparnell/newton-re): a key resets the idle time, idle sleep is refused only while the button is on, the power switch always works, and closing the window unregisters it. In Einstein, an idle sleep request came 325 seconds after the last tap, with Sleep set to 5 minutes. **Not tested yet:** refusing sleep in Einstein, a real Newton, and building in NTK.
 
 ## License
 

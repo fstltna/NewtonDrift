@@ -1,0 +1,31 @@
+// ---------------------------------------------------------------------
+//  The same for every saver's package: hand the saver over when the package
+//  is installed (or its card inserted, or the Newton restarted), and take
+//  it back when the package goes away.  Change nothing here.
+//
+//  Whatever stays behind in the Newton's memory must not belong to this
+//  package, or the Newton would later ask for the package back.  That's
+//  what EnsureInternal and TotalClone are for.
+// ---------------------------------------------------------------------
+
+InstallScript := func(partFrame, removeFrame)
+begin
+    local all := GetGlobals();
+    local key := EnsureInternal('|NewtonDriftSavers:fstltna|);
+    local id := EnsureInternal(partFrame.saver.id);
+    local app := GetRoot().('|NewtonDrift:fstltna|);
+    if not all.(key) then all.(key) := TotalClone({});
+    all.(key).(id) := partFrame.saver;
+    removeFrame.saverId := id;
+    if app then app:?SaverAdded(id);
+end;
+
+RemoveScript := func(removeFrame)
+begin
+    local savers := GetGlobals().('|NewtonDriftSavers:fstltna|);
+    local app := GetRoot().('|NewtonDrift:fstltna|);
+    if savers then RemoveSlot(savers, removeFrame.saverId);
+    if app then app:?SaverGone(removeFrame.saverId);
+end;
+
+SetPartFrameSlot('saver, kSaver);

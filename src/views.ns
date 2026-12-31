@@ -1,0 +1,107 @@
+// =====================================================================
+//  NewtonDrift 0.5.0  -  a screen saver engine for Newton OS 2.1
+//  (C) 2026 Marisa Giancarla, info@newtoncity.org, https://newtoncity.org
+//
+//  Made by pkg/join.py from src/ and savers/: change things there.
+// =====================================================================
+
+// Savers in packages of their own put themselves in this global frame
+DefConst('kDrRegistry, '|NewtonDriftSavers:fstltna|);
+DefConst('kDrApi, 1);           // see SAVERS.md
+
+DefConst('kDrAboutText, "NewtonDrift 0.5.0\nScreen savers for the Newton\n\n(C) 2026 Marisa Giancarla\ninfo@newtoncity.org\nhttps://newtoncity.org\n\nFree software: GNU GPL version 3");
+DefConst('kDrHelpText, "Tap the name of the saver to pick another. Tap the settings below it to change them.\n\nStart Now fills the screen. A tap or a key brings your Newton back.\n\nNewtonDrift doesn't keep the Newton awake: on batteries it goes to sleep when it always does. To let a saver run on, plug the Newton in and tick \"Don't sleep when plugged in\" under Sleep in Prefs.\n\nMore savers are packages of their own. Install one and it appears in the list.");
+
+DefConst('kDrFrameStyle, {penSize: 2, penPattern: vfBlack, fillPattern: vfWhite});
+DefConst('kDrKeyStyle,   {penSize: 1, penPattern: vfBlack, fillPattern: vfWhite});
+
+DefConst('kDrLabelStyle, {transferMode: modeOr, font: ROM_fontSystem9Bold});
+
+DefConst('kDrText, {
+    _proto: protoStaticText,
+    text: "",
+    viewFont: ROM_fontSystem9,
+    viewJustify: vjLeftH
+});
+
+DefConst('kDrTitle, {_proto: kDrText, text: "NewtonDrift", viewFont: ROM_fontSystem12Bold,
+    viewBounds: {left: 12, top: 8, right: 200, bottom: 26}});
+
+DefConst('kDrNameButton, {
+    _proto: protoTextButton,
+    text: "",
+    viewBounds: {left: 12, top: 34, right: 228, bottom: 52},
+    viewSetupDoneScript: func() drBase.views.name := self,
+    buttonClickScript: func() drBase:PickSaver()
+});
+
+DefConst('kDrAbout, {_proto: kDrText,
+    viewBounds: {left: 12, top: 60, right: 228, bottom: 126},
+    viewSetupDoneScript: func() drBase.views.about := self
+});
+
+// The saver's settings, a key for each; a tap goes on to the next choice
+DefConst('kDrSettings, {
+    viewClass: clView,
+    viewFlags: vVisible + vClickable,
+    viewFormat: vfFillWhite,
+    viewBounds: {left: 12, top: 130, right: 228, bottom: 196},
+    viewSetupDoneScript: func() drBase.views.settings := self,
+    viewDrawScript: func() drBase:DrawSettings(self),
+    viewClickScript: func(unit)
+    begin
+        InkOff(unit);
+        drBase:TapSetting((GetPoint(firstY, unit) - :GlobalBox().top) div 22);
+        true;
+    end
+});
+
+DefConst('kDrStartButton, {
+    _proto: protoTextButton,
+    text: "Start Now",
+    viewBounds: {left: 70, top: 206, right: 170, bottom: 224},
+    buttonClickScript: func() drBase:Start()
+});
+
+// The standard "i" button in the lower left corner
+DefConst('kDrInfoButton, {
+    _proto: protoInfoButton,
+    viewFlags: vVisible + vClickable,
+    viewJustify: vjCenterH + vjCenterV,
+    viewSetupFormScript: func()
+    begin
+        inherited:?viewSetupFormScript();   // let the proto set up its icon
+        self.viewBounds := RelBounds(8, 236, 18, 16);
+    end,
+    DoInfoAbout: func() drBase:ShowPage("NewtonDrift", drBase.aboutText),
+    DoInfoHelp: func() drBase:ShowPage("Help", drBase.helpText)
+});
+
+DefConst('kDrCloseBox, {
+    _proto: protoCloseBox,
+    viewJustify: vjParentRightH + vjParentBottomV,
+    viewBounds: {left: -22, top: -22, right: -6, bottom: -4},
+    buttonClickScript: func() drBase:Close()
+});
+
+DefConst('kDrTextSlip, {
+    _proto: protoFloatNGo,
+    viewJustify: vjParentCenterH + vjParentCenterV,
+    viewBounds: {left: 0, top: 0, right: 270, bottom: 236},
+    viewQuitScript: func()
+    begin
+        drBase.gTextSlip := nil;
+        inherited:?viewQuitScript();
+    end,
+    stepChildren: [
+        {_proto: protoStaticText, text: "",
+         viewFont: ROM_fontSystem10Bold,
+         viewBounds: {left: 10, top: 8, right: 260, bottom: 24},
+         viewSetupFormScript: func() self.text := drBase.gSlipTitle},
+        {_proto: protoStaticText, text: "",
+         viewFont: ROM_fontSystem9,
+         viewJustify: vjLeftH,
+         viewBounds: {left: 10, top: 28, right: 260, bottom: 216},
+         viewSetupFormScript: func() self.text := drBase.gSlipText}
+    ]
+});

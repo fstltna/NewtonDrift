@@ -1,0 +1,354 @@
+// ---------------------------------------------------------------------
+//  The stage: the view that fills the screen while a saver runs, and what
+//  savers call to put things on it.  SAVERS.md describes it for them.
+//
+//  A picture of the whole screen in 16 grays would take 77K of a memory
+//  that has little to spare.  So nothing keeps one: each moving picture
+//  (a sprite) has a small bitmap, its tile.  When it has moved, what is
+//  there now - background, layers and sprites - is drawn into the tile,
+//  and the tile goes to the screen in one piece, without flicker.
+//
+//  layers  what stays where it is, from back to front: {shape, style,
+//          l, t, r, b}
+//  sprites what moves, from back to front.  A saver sets x, y, pic and
+//          hidden; was is where and what it was when last drawn
+//  stale   places to be drawn again, as bounds frames
+// ---------------------------------------------------------------------
+
+DefConst('kDrStage, {
+    viewClass: clView,
+    viewFlags: vVisible + vClickable + vFloating,
+    viewFormat: vfFillBlack,
+    viewJustify: 0,
+    viewBounds: {left: 0, top: 0, right: 320, bottom: 480},
+
+    // The whole screen, with the button bar
+    viewSetupFormScript: func()
+    begin
+        local g := Gestalt(kGestalt_SystemInfo);
+        local w := g.screenWidth;
+        local h := g.screenHeight;
+        self.viewBounds := {left: 0, top: 0, right: w, bottom: h};
+    end,
+
+    drBase: nil,
+    saver: nil,             // {_proto: the saver's frame}
+    choices: nil,           // its settings, slot by slot
+    styleCopy: {transferMode: modeCopy},
+    styleHole: {transferMode: modeBic},
+    styleOver: {transferMode: modeOr},
+    styleBlack: {transferMode: modeCopy, penPattern: vfNone, fillPattern: vfBlack},
+    styleWhite: {transferMode: modeCopy, penPattern: vfNone, fillPattern: vfWhite},
+
+    // ---------------- running ----------------
+
+    viewSetupDoneScript: func()
+    begin
+        local b := :LocalBox();
+        self.wide := b.right - b.left;
+        self.high := b.bottom - b.top;
+        self.layers := [];
+        self.sprites := [];
+        self.stale := [];
+        self.running := nil;
+        self.frames := 0;
+        self.lastIdle := 0;
+        self.nextLook := 0;
+        AddDelayedSend(self, 'CurtainUp, [], 50);
+        nil;
+    end,
+
+    // The Newton draws a view fully just after opening it, so the saver
+    // begins after that
+    CurtainUp: func()
+    begin
+        if not self.saver or self.running then return nil;
+        self.running := true;
+        if not :Ask('Start) then return nil;
+        :Dirty();
+        :SetupIdle(50);
+        nil;
+    end,
+
+    // Calls the saver's Start or Frame.  One that fails is stopped, and
+    // says so, instead of failing again and again
+    Ask: func(what)
+    begin
+        local ok := true;
+        try
+            if what = 'Start then self.saver:Start(self)
+            else self.wait := self.saver:Frame(self)
+        onexception |evt.ex| do
+        begin
+            ok := nil;
+            self.drBase.gTrouble := self.saver.name;
+            :Quit();
+        end;
+        return ok;
+    end,
+
+    viewIdleScript: func()
+    begin
+        local t := Ticks();
+        if not self.running then return nil;
+        if not :Ask('Frame) then return nil;
+        if not self.running then return nil;
+        :CatchUp();
+        self.frames := self.frames + 1;
+        if t > self.nextLook then
+        begin
+            self.nextLook := t + 30;
+            if :Touched() then return nil;
+        end;
+        if not IsNumber(self.wait) then self.wait := 100;
+        return Max(10, self.wait - (Ticks() - t) * 50 div 3);
+    end,
+
+    // A key doesn't come here, but it does start the idle time again.
+    // EventPause is undocumented, so without it only the pen stops a saver
+    Touched: func()
+    begin
+        local n := nil;
+        try
+            if GetRoot().EventPause then n := GetRoot():EventPause(nil)
+        onexception |evt.ex| do n := nil;
+        if not n then return nil;
+        if n < self.lastIdle then
+        begin
+            :Quit();
+            return true;
+        end;
+        self.lastIdle := n;
+        return nil;
+    end,
+
+    viewClickScript: func(unit)
+    begin
+        InkOff(unit);
+        :Quit();
+        true;
+    end,
+
+    Quit: func()
+    begin
+        self.running := nil;
+        AddDeferredSend(self, 'Close, []);
+        nil;
+    end,
+
+    viewQuitScript: func()
+    begin
+        local base := self.drBase;
+        self.running := nil;
+        if self.saver then try self.saver:?Stop(self) onexception |evt.ex| do nil;
+        self.saver := nil;
+        self.layers := nil;
+        self.sprites := nil;
+        self.stale := nil;
+        if base then base:Stopped();
+        nil;
+    end,
+
+    // ---------------- for savers: finding out ----------------
+
+    Width: func() self.wide,
+    Height: func() self.high,
+
+    // the number, from 0, of the choice made for one of its settings
+    Setting: func(key) self.choices.(key),
+
+    // ---------------- for savers: what stays ----------------
+
+    AddLayer: func(pic, x, y)
+    begin
+        local b := pic.bounds;
+        local s := MakeShape(pic);
+        OffsetShape(s, x, y);
+        return :NewLayer(s, self.styleCopy, x, y, x + b.right, y + b.bottom);
+    end,
+
+    // a square of one shade, such as kRGB_Gray4; for stars
+    AddDot: func(x, y, size, shade)
+        :NewLayer(MakeRect(x, y, x + size, y + size),
+                  {transferMode: modeCopy, penPattern: vfNone, fillPattern: shade},
+                  x, y, x + size, y + size),
+
+    NewLayer: func(shape, style, l, t, r, b)
+    begin
+        local q := {shape: shape, style: style, left: l, top: t, right: r, bottom: b};
+        AddArraySlot(self.layers, q);
+        AddArraySlot(self.stale, q);
+        return q;
+    end,
+
+    RemoveLayer: func(layer)
+    begin
+        SetRemove(self.layers, layer);
+        AddArraySlot(self.stale, layer);
+        nil;
+    end,
+
+    // ---------------- for savers: what moves ----------------
+
+    // pics: pictures of one size; masks: for each, what of it covers what
+    // is behind (black), or nil if all of it does
+    AddSprite: func(pics, masks, x, y)
+    begin
+        local i, b := pics[0].bounds;
+        local q := {x: x, y: y, pic: 0, hidden: nil, was: nil,
+                    w: b.right, h: b.bottom,
+                    shapes: Array(Length(pics), nil), holes: nil};
+        for i := 0 to Length(pics) - 1 do q.shapes[i] := {shape: MakeShape(pics[i]), x: 0, y: 0};
+        if masks then
+        begin
+            q.holes := Array(Length(masks), nil);
+            for i := 0 to Length(masks) - 1 do q.holes[i] := {shape: MakeShape(masks[i]), x: 0, y: 0};
+        end;
+        AddArraySlot(self.sprites, q);
+        return q;
+    end,
+
+    RemoveSprite: func(sprite)
+    begin
+        SetRemove(self.sprites, sprite);
+        if sprite.was then AddArraySlot(self.stale, sprite.was);
+        nil;
+    end,
+
+    // ---------------- for savers: drawing by themselves ----------------
+
+    // shapes and styles, as DrawShape takes them, straight to the screen.
+    // Layers and sprites know nothing of it
+    Paint: func(shapes)
+    begin
+        if self.running then :DoDrawing('PaintNow, [shapes]);
+        nil;
+    end,
+
+    PaintNow: func(shapes) :DrawShape(shapes, nil),
+
+    // ---------------- drawing ----------------
+
+    viewDrawScript: func()
+    begin
+        local s;
+        if not self.running or not self.layers then return nil;
+        :DrawShape(:Scene(0, 0, self.wide, self.high), nil);
+        :Home();
+        self.stale := [];
+        foreach s in self.sprites do s.was := :Now(s);
+        if self.saver then try self.saver:?Redraw(self) onexception |evt.ex| do nil;
+        nil;
+    end,
+
+    // where and what a sprite is; nil if it can't be seen
+    Now: func(s)
+        if s.hidden then nil
+        else {left: s.x, top: s.y, right: s.x + s.w, bottom: s.y + s.h, pic: s.pic},
+
+    // Moves a picture's shape so that it is at x, y of what is drawn into
+    Place: func(q, x, y)
+    begin
+        if x <> q.x or y <> q.y then OffsetShape(q.shape, x - q.x, y - q.y);
+        q.x := x;
+        q.y := y;
+        return q.shape;
+    end,
+
+    // Shapes and styles for all there is within w by h dots from l, t, with
+    // that corner at 0, 0.  Layers are moved for it; Home moves them back
+    Scene: func(l, t, w, h)
+    begin
+        local s, r := l + w, b := t + h;
+        local list := [self.styleBlack, MakeRect(0, 0, w, h)];
+        self.shifted := [];
+        foreach s in self.layers do
+            if s.left < r and s.right > l and s.top < b and s.bottom > t then
+            begin
+                if l <> 0 or t <> 0 then
+                begin
+                    OffsetShape(s.shape, -l, -t);
+                    AddArraySlot(self.shifted, s);
+                end;
+                AddArraySlot(list, s.style);
+                AddArraySlot(list, s.shape);
+            end;
+        self.shiftX := l;
+        self.shiftY := t;
+        foreach s in self.sprites do
+            if not s.hidden and s.x < r and s.x + s.w > l and s.y < b and s.y + s.h > t then
+            begin
+                if s.holes then
+                begin
+                    AddArraySlot(list, self.styleHole);
+                    AddArraySlot(list, :Place(s.holes[s.pic], s.x - l, s.y - t));
+                    AddArraySlot(list, self.styleOver);
+                end
+                else AddArraySlot(list, self.styleCopy);
+                AddArraySlot(list, :Place(s.shapes[s.pic], s.x - l, s.y - t));
+            end;
+        return list;
+    end,
+
+    Home: func()
+    begin
+        local s;
+        foreach s in self.shifted do OffsetShape(s.shape, self.shiftX, self.shiftY);
+        self.shifted := nil;
+    end,
+
+    // Draws what is within the bounds into a tile and has it shown.  Tiles
+    // are kept by size, and used again
+    Tile: func(owner, l, t, w, h)
+    begin
+        local q := owner.tile;
+        if l >= self.wide or t >= self.high or l + w <= 0 or t + h <= 0 then return nil;
+        if not q or q.w <> w or q.h <> h then
+        begin
+            q := {shape: MakeBitmap(w, h, {depth: 4}), x: 0, y: 0, w: w, h: h};
+            owner.tile := q;
+        end;
+        :Place(q, 0, 0);
+        DrawIntoBitmap(:Scene(l, t, w, h), nil, q.shape);
+        :Home();
+        :DoDrawing('PaintNow, [[self.styleCopy, :Place(q, l, t)]]);
+        nil;
+    end,
+
+    // Brings the screen up to date after a frame
+    CatchUp: func()
+    begin
+        local s, n, o, l, t, w, h;
+        local again := self.stale;
+        self.stale := [];
+        foreach s in again do
+            :Tile({tile: nil}, s.left, s.top, s.right - s.left, s.bottom - s.top);
+        foreach s in self.sprites do
+        begin
+            n := :Now(s);
+            o := s.was;
+            s.was := n;
+            if n and o then
+            begin
+                if n.left <> o.left or n.top <> o.top or n.pic <> o.pic then
+                begin
+                    // the old and the new place in one tile, if near enough
+                    w := s.w + 8;
+                    h := s.h + 8;
+                    l := Min(n.left, o.left);
+                    t := Min(n.top, o.top);
+                    if Max(n.left, o.left) - l <= 8 and Max(n.top, o.top) - t <= 8 then
+                        :Tile(s, l, t, w, h)
+                    else
+                    begin
+                        :Tile(s, o.left, o.top, w, h);
+                        :Tile(s, n.left, n.top, w, h);
+                    end;
+                end;
+            end
+            else if n then :Tile(s, n.left, n.top, s.w + 8, s.h + 8)
+            else if o then :Tile(s, o.left, o.top, s.w + 8, s.h + 8);
+        end;
+        nil;
+    end
+});

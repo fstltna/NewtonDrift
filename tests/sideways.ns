@@ -1,0 +1,23 @@
+// As run.ns, but on a store already set up, and with --display 480x320
+HostInclude("common.ns"); HostInclude("walkhelpers.ns"); HostInclude("apphelpers.ns");
+wtName := "sideways"; sym := '|NewtonDrift:fstltna|;
+later := func(ms, fn) AddDelayedCall(fn, nil, ms);
+call waitFor with ("the Newton ready", func() GetRoot().(sym) and GetRoot().extrasDrawer, func() call later with (4000, func() begin
+ local a := GetRoot().(sym);
+ UnRegPowerOff('|QuickSheet:host|);
+ a:Open();
+ call later with (1500, func() begin
+  ScreenSnapshot("/tmp/s1.pgm");
+  a:pickActionScript(0); a:Start();
+  call later with (3000, func() begin
+   ScreenSnapshot("/tmp/s2.pgm"); a.gStage:Quit();
+   call later with (1000, func() begin
+    a:pickActionScript(1); a:Start();
+    call waitFor with ("the owl in the middle", func() begin local o := a.gStage.saver.owl; not o.hidden and o.x > 120 and o.x < 320 and Length(a.gStage.saver.letters) > 0 end, func() begin
+     Print("stage " & a.gStage.wide & " by " & a.gStage.high);
+     ScreenSnapshot("/tmp/s3.pgm"); Print("ALLDONE"); HostQuit();
+    end, 60);
+   end);
+  end);
+ end);
+end), 60);
