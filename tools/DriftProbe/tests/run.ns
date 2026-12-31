@@ -1,0 +1,61 @@
+// Runs DriftProbe on newton-re (github.com/dparnell/newton-re).  Copy this into
+// its src/host/demo/ and, from the top of newton-re:
+//   build/host/host/newton --display 320x480 --erase --store /tmp/probe.store \
+//       --headless 300 --package DriftProbe.pkg --script src/host/demo/run.ns
+HostInclude("common.ns"); HostInclude("walkhelpers.ns"); HostInclude("apphelpers.ns");
+wtName := "probe"; sym := '|DriftProbe:fstltna|;
+p := func() GetRoot().(sym);
+logHas := func(t) begin local f := nil; foreach l in (call p with ()).gLog do if StrPos(l, t, 0) then f := true; f end;
+dump := func() foreach l in (call p with ()).gLog do Print("LOG " & l);
+call walkSetup with ([2,0,45], func() begin
+ // newton-re's own lock screen would cover the probe; a MessagePad has none
+ UnRegPowerOff('|QuickSheet:host|);
+ HostSetBattery({percent: 80, millivolts: 5600});
+ SetUserConfig('sleepTime, 600);
+ call openFromExtras with ("DriftProbe", sym, func() begin
+  GetRoot().extrasDrawer:Close();
+  ScreenSnapshot("/tmp/p1.pgm");
+  AddDelayedCall(func() begin
+   Print("before key: idle " & GetRoot():EventPause(nil));
+   call typeKey with (0);
+   AddDelayedCall(func() begin
+    Print("after key: idle " & GetRoot():EventPause(nil));
+    // refusal on, then the idle timer
+    call tapButtonText with (call p with (), "Refuse idle sleep: OFF");
+    SetUserConfig('sleepTime, 5);
+    call waitFor with ("refused twice", func() begin local n := 0; foreach l in (call p with ()).gLog do if StrPos(l, "REFUSED", 0) then n := n + 1; n >= 2 end, func() begin
+     Print("sleeps while refusing: " & HostSleepCount());
+     ScreenSnapshot("/tmp/p2.pgm");
+     HostWakeAfter(2000);
+     HostPowerSwitch();
+     call waitFor with ("switch", func() HostSleepCount() >= 1 and call logHas with ("Woke"), func() begin
+      Print("switch sleeps: " & HostSleepCount());
+      call tapButtonText with (call p with (), "Refuse idle sleep: ON");
+      HostWakeAfter(2000);
+      call waitFor with ("idle sleep", func() HostSleepCount() >= 2, func() begin
+       SetUserConfig('sleepTime, 600);
+       HostSetBattery({percent: 90, charge: 'charging});
+       vars.ioBusy := true;
+       AddDelayedCall(func() begin
+        vars.ioBusy := nil;
+        AddDelayedCall(func() begin
+         call tapButtonText with (call p with (), "Save to Notes");
+         AddDelayedCall(func() begin
+          call dump with (); ScreenSnapshot("/tmp/p3.pgm");
+          Print("note saved: " & (if call anyEntry with ("Notes", func(e) StrPos(call noteText with (e), "DriftProbe", 0)) then "yes" else "no"));
+          Print("handler registered: " & (if HasSlot(PowerOffRegistry, sym) then "yes" else "no"));
+          (call p with ()):Close();
+          AddDelayedCall(func() begin
+           Print("after close: " & (if HasSlot(PowerOffRegistry, sym) then "yes" else "no"));
+           ScreenSnapshot("/tmp/p4.pgm"); Print("ALLDONE"); HostQuit();
+          end, nil, 1500);
+         end, nil, 2500);
+        end, nil, 3000);
+       end, nil, 7000);
+      end, 60);
+     end, 30);
+    end, 110);
+   end, nil, 1500);
+  end, nil, 8000);
+ end);
+end);
