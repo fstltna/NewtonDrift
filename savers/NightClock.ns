@@ -1,0 +1,132 @@
+// =====================================================================
+//  Night Clock  -  a saver for NewtonDrift
+//  The time, the date and the battery, drifting slowly from edge to edge.
+//  An example with a panel: something to write on that moves.
+//  (C) 2026 Marisa Giancarla, info@newtoncity.org, https://newtoncity.org
+// =====================================================================
+
+DefConst('kSaver, {
+    id: 'nightClock,
+    api: 2,
+    name: "Night Clock",
+    version: "0.5.0",
+    about: "The time in large digits, with the date and the battery, drifting slowly over a dark screen. The battery is bright while plugged in.",
+    settings: [
+        {key: 'below, label: "Below the time", choices: ["Nothing", "Date", "Date and battery"], usual: 2},
+        {key: 'drift, label: "Drift", choices: ["Slow", "Normal", "None"], usual: 0}
+    ],
+
+    digits: [kNcDigit0, kNcDigit1, kNcDigit2, kNcDigit3, kNcDigit4,
+             kNcDigit5, kNcDigit6, kNcDigit7, kNcDigit8, kNcDigit9, kNcDigit10],
+    specs: ROM_dateTimeStrSpecs,
+    copy: {transferMode: modeCopy},
+    small: {transferMode: modeBic, font: ROM_fontSystem12Bold, justification: 'left},
+    // for the date, the first one that it fits in
+    fonts: [ROM_fontSystem12Bold, ROM_fontSystem10Bold, ROM_fontSystem9],
+    line: {transferMode: modeCopy, penSize: 1, penPattern: kRGB_Gray6, fillPattern: vfNone},
+    full: {transferMode: modeCopy, penPattern: vfNone, fillPattern: kRGB_Gray6},
+    bright: {transferMode: modeCopy, penPattern: vfNone, fillPattern: vfWhite},
+
+    Start: func(stage)
+    begin
+        local w := 240;
+        self.below := stage:Setting('below);
+        self.high := [62, 84, 100][self.below];
+        self.panel := stage:AddPanel(w, self.high, (stage:Width() - w) div 2,
+                                     (stage:Height() - self.high) div 2);
+        self.stepX := if Random(0, 1) = 0 then 1 else -1;
+        self.stepY := if Random(0, 1) = 0 then 1 else -1;
+        self.wait := [400, 150, 1000][stage:Setting('drift)];
+        self.still := stage:Setting('drift) = 2;
+        self.shown := nil;
+    end,
+
+    Frame: func(stage)
+    begin
+        local p := self.panel;
+        local now := Time();
+        if now <> self.shown then           // a new minute
+        begin
+            self.shown := now;
+            stage:DrawPanel(p, :Face(now));
+        end;
+        if not self.still then
+        begin
+            if p.x + self.stepX < 0 or p.x + self.stepX + p.w > stage:Width() then self.stepX := -self.stepX;
+            if p.y + self.stepY < 0 or p.y + self.stepY + p.h > stage:Height() then self.stepY := -self.stepY;
+            p.x := p.x + self.stepX;
+            p.y := p.y + self.stepY;
+        end;
+        return self.wait;
+    end,
+
+    // Shapes and styles for all of it.  HourMinute writes the time the way
+    // the Newton's owner likes it, "9:05 pm" or "21:05"; the digits become
+    // pictures, and letters go small beside them
+    Face: func(now)
+    begin
+        local s := HourMinute(now);
+        local marks := [];
+        local rest := "";
+        local i, c, n, w := 0, x, q, list := [self.copy];
+        for i := 0 to StrLen(s) - 1 do
+        begin
+            c := Ord(s[i]);
+            if c >= 48 and c <= 57 then
+            begin
+                AddArraySlot(marks, c - 48);
+                w := w + 40;
+            end
+            else if (c >= 65 and c <= 90) or (c >= 97 and c <= 122) then rest := rest & s[i]
+            else if Length(marks) > 0 and w < 90 and c <> 32 then
+            begin
+                AddArraySlot(marks, 10);
+                w := w + 16;
+            end;
+        end;
+        x := (240 - w - if StrLen(rest) > 0 then 28 else 0) div 2;
+        foreach n in marks do
+        begin
+            q := MakeShape(self.digits[n]);
+            OffsetShape(q, x, 0);
+            AddArraySlot(list, q);
+            x := x + if n = 10 then 16 else 40;
+        end;
+        if StrLen(rest) > 0 then
+        begin
+            AddArraySlot(list, self.small);
+            AddArraySlot(list, MakeText(rest, x + 4, 40, 240, 56));
+        end;
+        if self.below > 0 then
+        begin
+            s := LongDateStr(now, self.specs.longDateStrSpec);
+            n := 0;
+            while n < 2 and StrFontWidth(s, self.fonts[n]) > 236 do n := n + 1;
+            AddArraySlot(list, {transferMode: modeBic, font: self.fonts[n], justification: 'center});
+            AddArraySlot(list, MakeText(s, 0, 66, 240, 82));
+        end;
+        if self.below = 2 then :Battery(list);
+        return list;
+    end,
+
+    // a small gauge and the percentage, the gauge bright when plugged in.
+    // Some batteries can't tell: then nothing
+    Battery: func(list)
+    begin
+        local b := nil, n := nil;
+        try b := BatteryStatus(0) onexception |evt.ex| do b := nil;
+        if b then n := b.batteryCapacity;
+        if not IsNumber(n) then return nil;
+        n := Max(0, Min(100, RIntToL(n)));
+        AddArraySlot(list, self.line);
+        AddArraySlot(list, MakeRect(76, 88, 126, 98));
+        AddArraySlot(list, if b.acPower = 'yes then self.bright else self.full);
+        AddArraySlot(list, MakeRect(126, 91, 129, 95));
+        if n > 0 then AddArraySlot(list, MakeRect(78, 90, 78 + Max(1, n * 46 div 100), 96));
+        AddArraySlot(list, {transferMode: modeBic, font: self.fonts[1], justification: 'left});
+        AddArraySlot(list, MakeText(n & "%", 134, 86, 180, 99));
+        nil;
+    end,
+
+    Stop: func(stage) self.panel := nil
+});

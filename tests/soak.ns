@@ -1,0 +1,40 @@
+// As run.ns, with every package in modules/: runs each saver for a while with
+// its last settings for a good while, and compares the free memory
+HostInclude("common.ns"); HostInclude("walkhelpers.ns"); HostInclude("apphelpers.ns");
+wtName := "gallery"; sym := '|NewtonDrift:fstltna|;
+app := func() GetRoot().(sym);
+later := func(ms, fn) AddDelayedCall(fn, nil, ms);
+shots := 0; jobs := []; bad := 0;
+next := func() begin
+ if Length(jobs) = 0 then begin Print("problems: " & bad); Print("ALLDONE"); HostQuit(); end
+ else begin
+  local j := jobs[0], a := call app with (), f0, t0;
+  ArrayRemoveCount(jobs, 0, 1);
+  foreach i, s in a.gSavers do if s.id = j.id then a:pickActionScript(i);
+  foreach o in a:Saver().settings do a:Choices(a:Saver()).(o.key) := Min(j.n, Length(o.choices) - 1);
+  GC(); local free := Stats();
+  a:Start(); t0 := Ticks();
+  call later with (5000, func() begin GC(); f0 := Stats(); end);
+  call later with (j.ms, func() begin
+   shots := shots + 1;
+   if not a.gStage then begin bad := bad + 1; Print(j.id & " " & j.n & ": FAILED, stopped by itself"); end
+   else begin
+    GC(); Print(j.id & ": free before " & free & ", at 5 s " & f0 & ", at 45 s " & Stats());
+    Print("shot " & shots & " " & j.id & " " & j.n & ": " & a.gStage.frames * 60 / (Ticks() - t0) & " frames a second");
+    a.gStage:Quit();
+   end;
+   call later with (1000, next);
+  end);
+ end;
+end;
+call walkSetup with ([2,0,45], func() begin
+ UnRegPowerOff('|QuickSheet:host|);
+ HostSetBattery({percent: 70, charge: 'charging});
+ (call app with ()):Open();
+ call later with (1500, func() begin
+  Print("savers " & Length((call app with ()).gSavers));
+  foreach n in [1] do foreach s in (call app with ()).gSavers do
+    AddArraySlot(jobs, {id: s.id, n: n, ms: 45000});
+  call next with ();
+ end);
+end);

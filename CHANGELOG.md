@@ -1,5 +1,10 @@
 # Changes
 
+## 0.7.0
+
+- Three more savers, each a package: Night Clock, Life and Pendulum
+- Savers can have panels to write on (see SAVERS.md). Night Clock needs this version; the others also run in 0.5.0
+
 ## 0.6.1
 
 - Waking up no longer shows the saver for a moment

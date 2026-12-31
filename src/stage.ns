@@ -207,6 +207,28 @@ DefConst('kDrStage, {
         return q;
     end,
 
+    // A sprite without a picture: w by h dots, black, to draw on with
+    // DrawPanel.  For words and other things that change
+    AddPanel: func(w, h, x, y)
+    begin
+        local q := {x: x, y: y, pic: 0, hidden: nil, was: nil, w: w, h: h,
+                    shapes: [{shape: MakeBitmap(w, h, {depth: 4}), x: 0, y: 0}], holes: nil};
+        DrawIntoBitmap([self.styleBlack, MakeRect(0, 0, w, h)], nil, q.shapes[0].shape);
+        AddArraySlot(self.sprites, q);
+        return q;
+    end,
+
+    // Clears the panel and draws shapes and styles on it, 0, 0 being its
+    // top left corner
+    DrawPanel: func(panel, shapes)
+    begin
+        :Place(panel.shapes[0], 0, 0);
+        DrawIntoBitmap([self.styleBlack, MakeRect(0, 0, panel.w, panel.h), shapes],
+                       nil, panel.shapes[0].shape);
+        if panel.was then panel.was.pic := -1;      // so it counts as changed
+        nil;
+    end,
+
     RemoveSprite: func(sprite)
     begin
         SetRemove(self.sprites, sprite);
